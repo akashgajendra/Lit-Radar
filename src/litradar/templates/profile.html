@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Profile{% endblock %}
+{% block width %}920px{% endblock %}
+{% block body %}
+<div class="head"><div>
+  <h1>Profile</h1>
+  <p>What you want to read, and where to look for it</p>
+</div></div>
+{% if error %}<p class="notice bad" role="alert">{{ icon("alert") }}{{ error }}</p>
+{% elif saved %}<p class="notice" role="status">Saved. Your library is re-ranked, and the next fetch uses these settings.</p>{% endif %}
+<form class="card sheet" action="/profile" method="post">
+  <section>
+    <h2><label for="interests">Interests</label></h2>
+    <p class="muted" id="interests-help">Papers are ranked by how close their abstract is to this text. New summaries also use it for “why it matters to you”.</p>
+    <textarea id="interests" name="interests" rows="8" maxlength="{{ max_interests }}" aria-describedby="interests-help" required>{{ p.interests }}</textarea>
+  </section>
+  <section>
+    <h2>arXiv categories</h2>
+    <p class="muted">Only papers listed in at least one of these are considered.</p>
+    <div class="picks">
+      {% for group, cats in groups.items() %}
+      <fieldset>
+        <legend>{{ group }}</legend>
+        {% for code, name in cats.items() %}
+        <label><input type="checkbox" name="categories" value="{{ code }}"{% if code in p.categories %} checked{% endif %}><span>{{ name }} <small>{{ code }}</small></span></label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+    <label class="field" for="other">Other categories</label>
+    <input id="other" name="other" value="{{ other }}" placeholder="e.g. cs.CR, physics.bio-ph" aria-describedby="other-help">
+    <p class="muted small" id="other-help">Separate codes with commas. See <a href="https://arxiv.org/category_taxonomy" target="_blank" rel="noopener">the full list on arXiv</a>.</p>
+  </section>
+  <section>
+    <h2>Nightly papers</h2>
+    <div class="pair">
+      <div>
+        <label class="field" for="daily_papers">Papers per night</label>
+        <input id="daily_papers" name="daily_papers" type="number" min="1" max="{{ max_papers }}" value="{{ p.daily_papers }}" aria-describedby="papers-help" required>
+        <p class="muted small" id="papers-help">Each summary takes about 20 minutes on your Mac.</p>
+      </div>
+      <div>
+        <label class="field" for="lookback_days">Days to look back</label>
+        <input id="lookback_days" name="lookback_days" type="number" min="1" max="{{ max_days }}" step="any" value="{{ '%g'|format(p.lookback_days) }}" aria-describedby="days-help" required>
+        <p class="muted small" id="days-help">arXiv can list papers days after they were submitted, so keep a few.</p>
+      </div>
+    </div>
+  </section>
+  <footer><button data-busy="Saving…">Save profile</button></footer>
+</form>
+{% endblock %}

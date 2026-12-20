@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS papers (
     published_at timestamptz,
     url          text,
     pdf_url      text,
-    score        real,                      -- similarity to profile.md
+    score        real,                      -- similarity to your interests
     summary      jsonb                      -- written once by the local model
 );
 
@@ -28,6 +28,15 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding vector(384) NOT NULL          -- bge-small
 );
 CREATE INDEX IF NOT EXISTS chunks_paper_idx ON chunks (paper_id);
+
+-- Your choices on the Profile page: at most one row, none until first saved.
+CREATE TABLE IF NOT EXISTS profile (
+    id            boolean PRIMARY KEY DEFAULT true CHECK (id),
+    interests     text NOT NULL,
+    categories    text[] NOT NULL,
+    daily_papers  int NOT NULL,
+    lookback_days real NOT NULL
+);
 
 -- End of each completed fetch; the next one starts there.
 CREATE TABLE IF NOT EXISTS ingests (window_to timestamptz NOT NULL);

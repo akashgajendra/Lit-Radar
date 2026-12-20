@@ -8,7 +8,7 @@ import pymupdf
 from pgvector import Vector
 from psycopg.types.json import Jsonb
 
-from litradar import arxiv, models
+from litradar import arxiv, models, profile
 from litradar.chunking import chunk_pages
 from litradar.config import LitError, settings
 from litradar.db import connect
@@ -57,19 +57,6 @@ def _abstract_row(p: arxiv.Paper) -> tuple[str, None, str]:
     return p.id, None, f"[{p.title} | abstract]\n{p.abstract}"
 
 
-def _profile() -> str:
-    return Path(__file__).with_name("profile.md").read_text()
-
-
-def _score(conn) -> None:
-    """Score every paper by how close its abstract is to profile.md."""
-    conn.execute(
-        "UPDATE papers p SET score = 1 - (c.embedding <=> %s) FROM chunks c"
-        " WHERE c.paper_id = p.id AND c.page IS NULL",
-        (Vector(models.embed([_profile()], query=True)[0]),),
-    )
-
-
 def add(ref: str) -> str:
     """Add one paper with its full text, or re-index it if it's already there."""
     p = arxiv.fetch(arxiv.paper_id(ref))
@@ -87,7 +74,7 @@ def add(ref: str) -> str:
                             [(p.id, n, text) for n, text in enumerate(pages, 1)])
         _save_chunks(conn, [_abstract_row(p),
                             *((p.id, c.page, c.content) for c in chunk_pages(pages, title=p.title))])
-        _score(conn)
+        profile.score(conn)
     return p.id
 
 
@@ -101,7 +88,9 @@ def ingest() -> int:
     s = settings()
     now = datetime.now(timezone.utc)
     since = last_ingest() or now - timedelta(days=s.ingest_every_days)
-    found = arxiv.fetch_recent(s.arxiv_categories, since, s.ingest_limit)
+    with connect() as conn:
+        categories = profile.load(conn)["categories"]
+    found = arxiv.fetch_recent(categories, since, s.ingest_limit)
     with connect() as conn:
         known = {r["id"] for r in conn.execute(
             "SELECT id FROM papers WHERE id = ANY(%s)", ([p.id for p in found],))}
@@ -110,7 +99,7 @@ def ingest() -> int:
             for p in new:
                 _save(conn, p)
             _save_chunks(conn, [_abstract_row(p) for p in new])
-            _score(conn)
+            profile.score(conn)
         if len(found) < s.ingest_limit:
             conn.execute("INSERT INTO ingests VALUES (%s)", (now,))
     if len(found) >= s.ingest_limit:     # older papers were cut off: next run covers them again
@@ -118,19 +107,20 @@ def ingest() -> int:
     return len(new)
 
 
-def pick(days: float) -> list[tuple[float, arxiv.Paper]]:
-    """Papers from the last `days` days without full text here yet, best match to profile.md first."""
-    s = settings()
+def pick(days: float | None = None) -> list[tuple[float, arxiv.Paper]]:
+    """Recent papers without full text here yet, best match to your interests first."""
     with connect() as conn:      # first, so a stopped database fails before the slow fetch
         have = {r["paper_id"] for r in conn.execute("SELECT DISTINCT paper_id FROM paper_pages")}
+        wanted = profile.load(conn)
+    days = wanted["lookback_days"] if days is None else days
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    found = arxiv.fetch_recent(s.arxiv_categories, since, s.daily_fetch_limit)
+    found = arxiv.fetch_recent(wanted["categories"], since, settings().daily_fetch_limit)
     if not found:
         raise LitError(f"arXiv returned no papers for the last {days:g} days")
     new = list({p.id: p for p in found if p.id not in have}.values())
     if not new:
         return []
-    profile = models.embed([_profile()], query=True)[0]
+    target = models.embed([wanted["interests"]], query=True)[0]
     vecs = models.embed([_abstract_row(p)[2] for p in new])
-    scores = [sum(a * b for a, b in zip(profile, v, strict=True)) for v in vecs]   # unit vectors: cosine
+    scores = [sum(a * b for a, b in zip(target, v, strict=True)) for v in vecs]   # unit vectors: cosine
     return sorted(zip(scores, new, strict=True), key=lambda x: x[0], reverse=True)

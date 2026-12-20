@@ -8,6 +8,7 @@ to a summary of it, search everything you've saved, and ask questions about it.
 | Feature | What it does | Cost |
 |---|---|---|
 | **Add a paper** | Paste an arXiv ID or link. Saves the PDF and makes its full text searchable in a few seconds. | free |
+| **Profile** | Set your interests, arXiv categories, papers per night and how far back to look. Saving re-ranks the library. | free |
 | **Library** | Lists your papers, best match to your interests first. | free |
 | **PDF viewer** | Shows the whole paper on its page. Page links next to quotes jump to that page. | free |
 | **Summary** | A local model writes the takeaway, problem, approach, key results, limitations and why it matters to you. Written once, then saved. | free, ~20 min |
@@ -15,14 +16,14 @@ to a summary of it, search everything you've saved, and ask questions about it.
 | **Search** | Finds passages by meaning, not just matching words. | free |
 | **Ask** | Claude answers a question using only your papers, with quotes. | ~$0.03 |
 | **Quote check** | Marks every quote ✓ if it's really in the paper, ✗ if not. | free |
-| **Daily papers** | Every night, adds the 15 new arXiv papers that best match your interests, with PDF and full text, and summarises them. Never adds the same paper twice. | free |
+| **Daily papers** | Every night, adds the new arXiv papers that best match your interests (15 unless you change it), with PDF and full text, and summarises them. Never adds the same paper twice. | free |
 
 ### Limits
 
 - **Check recreation details against the PDF.** The local model sometimes mixes up the paper's
   own setup with a competitor's. A ✓ means the quote is real, not that it was read correctly.
 - Summaries are started from the terminal; there is no button for it yet.
-- Daily papers are picked by similarity to `profile.md` only.
+- Daily papers are picked by similarity to your interests only.
 - arXiv only. Answers from Ask aren't saved.
 
 ## Setup
@@ -45,7 +46,7 @@ uv run lit summarize 2306.15006           # write its summary once (~20 minutes)
 uv run lit search "how is DNA tokenized"
 uv run lit ask "Why did DNABERT-2 drop k-mers?"     # paid
 uv run lit ingest                         # fetch abstracts of new papers since last time
-uv run lit daily --preview                # list today's best 15 new papers, save nothing
+uv run lit daily --preview                # list today's best new papers, save nothing
 uv run lit daily                          # add them and summarise them (~5 hours)
 ```
 
@@ -67,11 +68,14 @@ launchctl bootout gui/$(id -u)/com.litradar.daily         # stop it
 To wake a sleeping Mac for it, run `sudo pmset repeat wakeorpoweron MTWRFSU 00:00:00` once and leave
 it plugged in (`sudo pmset repeat cancel` undoes it).
 
-Each run looks back 5 days, and also summarises any saved paper that has no summary yet. If the Mac was off for longer, run `uv run lit daily --days 14` once.
+Each run looks back 5 days unless you change it, and also summarises any saved paper that has no summary yet. If the Mac was off for longer, run `uv run lit daily --days 14` once.
+
+Change your interests, categories and nightly settings on the Profile page
+(http://localhost:8000/profile). Until you save it, the defaults come from
+[profile.md](src/litradar/profile.md), `config.py` and `.env`; after that, the page wins.
 
 Files you might want to edit:
 
-- [profile.md](src/litradar/profile.md): your interests. Sets the match score and "why it matters to you".
 - [prompts.py](src/litradar/prompts.py): what the local model is asked for each summary.
 - [config.py](src/litradar/config.py): settings. Override any of them in `.env`.
 
@@ -99,7 +103,7 @@ ASK (paid)
 
 NEW PAPERS (free)
   lit daily ─► arxiv.py: last 5 days of abstracts ─► drop papers already here
-            ─► score against profile.md ─► best 15 go through ADD A PAPER ─► SUMMARISE
+            ─► score against your interests ─► best 15 go through ADD A PAPER ─► SUMMARISE
 ```
 
 ### The five parts
@@ -107,7 +111,7 @@ NEW PAPERS (free)
 1. **Setup.** Python 3.13 with uv, Postgres + pgvector in Docker, settings read from `.env`, and
    the database schema.
 2. **Adding papers.** Downloads the PDF, extracts its text, splits it into chunks and embeds them
-   locally. Also fetches abstracts of new papers and scores them against `profile.md`.
+   locally. Also fetches abstracts of new papers and scores them against your interests.
 3. **Search and ask.** Search finds passages by meaning and is free. Ask sends the best passages to
    Claude and checks that each quote is in its source.
 4. **Summaries.** Two prompts run through Ollama: a summary, and the details needed to recreate the
@@ -124,13 +128,14 @@ Everything is in `src/litradar/`:
 | `web.py`, `templates/` | The web pages |
 | `cli.py` | The `lit` commands |
 | `ingest.py`, `chunking.py` | PDF to text to searchable pieces |
+| `profile.py`, `profile.md` | Your interests and fetch settings, and the default interests |
 | `search.py` | Finds the closest passages |
 | `summary.py`, `prompts.py` | Writes and saves summaries |
 | `ask.py` | Answers questions with Claude |
 | `quotes.py` | Checks quotes against the paper |
 | `arxiv.py` | Gets paper details and PDFs |
 | `models.py` | All AI calls: the local model, Claude, embeddings |
-| `db.py`, `schema.sql` | The database and its 5 tables |
+| `db.py`, `schema.sql` | The database and its 6 tables |
 
 PDFs are kept in `pdfs/`, which git ignores.
 

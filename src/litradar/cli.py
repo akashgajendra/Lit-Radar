@@ -7,7 +7,7 @@ from datetime import datetime
 import psycopg
 import typer
 
-from litradar.config import LitError, settings
+from litradar.config import LitError
 
 app = typer.Typer(no_args_is_help=True, help="litradar: your paper library",
                   pretty_exceptions_show_locals=False)   # never print keys in a traceback
@@ -37,16 +37,18 @@ def ingest() -> None:
 @app.command()
 def daily(limit: int | None = None, days: float | None = None, preview: bool = False) -> None:
     """Add the best new papers and summarise them; --preview only lists them (free)."""
+    from litradar import profile
     from litradar.db import connect
     from litradar.ingest import add as add_paper, pick
     from litradar.summary import summarize as summarize_paper
 
-    limit = settings().daily_papers if limit is None else limit
-    days = settings().daily_lookback_days if days is None else days
     for wait in (0,) if preview else (0, 300, 900):      # after waking, Wi-Fi or Docker may lag
         time.sleep(wait)
         try:
             ranked = pick(days)
+            if limit is None:
+                with connect() as conn:
+                    limit = profile.load(conn)["daily_papers"]
             break
         except (LitError, psycopg.OperationalError) as e:
             error = e

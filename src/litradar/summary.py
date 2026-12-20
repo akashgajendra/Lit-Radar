@@ -4,11 +4,10 @@ A saved summary is returned as is; the model only runs again with redo=True.
 """
 
 import re
-from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from litradar import models, prompts
+from litradar import models, profile, prompts
 from litradar.config import settings
 from litradar.db import connect, get_paper
 from litradar.ingest import add
@@ -89,9 +88,10 @@ def summarize(paper_id: str, *, redo: bool = False) -> dict:
     pages = without_references(paper["pages"])
     limit = settings().summary_max_chars
     full, setup = "\n\n".join(pages), "\n\n".join(recreate_pages(paper_id, pages))
-    profile = Path(__file__).with_name("profile.md").read_text()
+    with connect() as conn:
+        interests = profile.load(conn)["interests"]
     summary = models.local_model(
-        f"<profile.md>\n{profile}</profile.md>\n\n<paper title=\"{paper['title']}\">\n{full[:limit]}\n</paper>\n\n"
+        f"<profile.md>\n{interests}\n</profile.md>\n\n<paper title=\"{paper['title']}\">\n{full[:limit]}\n</paper>\n\n"
         + prompts.SUMMARY + prompts.FORMAT,
         system=prompts.SHARED, schema=SUMMARY_SCHEMA, purpose="summary",
     )
