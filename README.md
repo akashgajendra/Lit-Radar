@@ -13,10 +13,11 @@ to a summary of it, search everything you've saved, and ask questions about it.
 | **PDF viewer** | Shows the whole paper on its page. Page links next to quotes jump to that page. | free |
 | **Summary** | A local model writes the takeaway, problem, approach, key results, limitations and why it matters to you. Written once, then saved. | free, ~20 min |
 | **How to recreate it** | Part of the summary: data, model, training, evaluation, compute and code, plus what wasn't found and where the paper contradicts itself. | free |
+| **Schedule** | Turn the nightly run on or off, and set its start time and number of papers. | free |
 | **Search** | Finds passages by meaning, not just matching words. | free |
 | **Ask** | Claude answers a question using only your papers, with quotes. | ~$0.03 |
 | **Quote check** | Marks every quote ✓ if it's really in the paper, ✗ if not. | free |
-| **Daily papers** | Every night, adds the 15 new arXiv papers that best match your interests, with PDF and full text, and summarises them. Never adds the same paper twice. | free |
+| **Daily papers** | Every night, adds the new arXiv papers (15 by default) that best match your interests, with PDF and full text, and summarises them. Never adds the same paper twice. | free |
 
 ### Limits
 
@@ -54,19 +55,19 @@ Add `--redo` to `summarize` to replace a saved summary. `uv run lit --help` list
 
 ### Run it every night
 
-macOS runs `lit daily` at midnight, or when the Mac next wakes. Docker Desktop and Ollama must be
-running. The
-schedule expects this repo in `~/Projects/Lit-Radar`; edit the path or time in the file if needed.
+Open http://localhost:8000/schedule, tick **Run every night**, and choose the start time and number of
+papers. macOS then runs `lit daily` at that time, or when the Mac next wakes. The web app doesn't need to
+stay open, but Docker Desktop and Ollama must be running.
+
+The page installs [com.litradar.daily.plist](com.litradar.daily.plist) into `~/Library/LaunchAgents/` with
+your choices. It expects this repo in `~/Projects/Lit-Radar`; edit the path in the file if needed.
 
 ```sh
-cp com.litradar.daily.plist ~/Library/LaunchAgents/
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.litradar.daily.plist
 tail ~/Library/Logs/litradar.log                          # what it did
-launchctl bootout gui/$(id -u)/com.litradar.daily         # stop it
 ```
 
-To wake a sleeping Mac for it, run `sudo pmset repeat wakeorpoweron MTWRFSU 00:00:00` once and leave
-it plugged in (`sudo pmset repeat cancel` undoes it).
+To wake a sleeping Mac for it, run `sudo pmset repeat wakeorpoweron MTWRFSU 00:00:00` once, with your start
+time, and leave it plugged in (`sudo pmset repeat cancel` undoes it).
 
 Each run looks back 5 days, and also summarises any saved paper that has no summary yet. If the Mac was off for longer, run `uv run lit daily --days 14` once.
 
@@ -127,6 +128,7 @@ Everything is in `src/litradar/`:
 | `cli.py` | The `lit` commands |
 | `ingest.py`, `chunking.py` | PDF to text to searchable pieces |
 | `profile.py`, `profile.md` | Your interests, and scoring papers against them |
+| `schedule.py` | The nightly job's on/off, time and number of papers |
 | `search.py` | Finds the closest passages |
 | `summary.py`, `prompts.py` | Writes and saves summaries |
 | `ask.py` | Answers questions with Claude |

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Schedule{% endblock %}
+{% block width %}920px{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>Schedule</h1>
+    <p>Adds the new papers that best match <a href="/profile">your profile</a> every night, then summarises them</p>
+  </div>
+  <span class="badge{{ ' good' if now.on }}">{{ "Running now" if now.running else "On, next run at " ~ now.time if now.on else "Off" }}</span>
+</div>
+{% if error %}<p class="notice bad" role="alert">{{ icon("alert") }}{{ error }}</p>
+{% elif saved %}<p class="notice" role="status">Saved.</p>{% endif %}
+<form class="card sheet" action="/schedule" method="post">
+  <section>
+    <label class="check"><input type="checkbox" name="on" value="true"{% if s.on %} checked{% endif %}>Run every night</label>
+    <div class="pair">
+      <div>
+        <label class="field" for="time">Start time</label>
+        <input id="time" name="time" type="time" value="{{ s.time }}" aria-describedby="time-help" required>
+        <p class="muted small" id="time-help">If the Mac is asleep then, it runs when the Mac next wakes.</p>
+      </div>
+      <div>
+        <label class="field" for="papers">Papers per night</label>
+        <input id="papers" name="papers" type="number" min="1" max="{{ max_papers }}" value="{{ s.papers }}" aria-describedby="papers-help" required>
+        <p class="muted small" id="papers-help">Each takes 20 to 35 minutes to summarise, so 15 can take 5 to 9 hours.</p>
+      </div>
+    </div>
+  </section>
+  <footer><button data-busy="Saving…">Save schedule</button></footer>
+</form>
+<p class="muted small" style="margin-top:14px">Docker Desktop and Ollama must be running. The log is in <code>~/Library/Logs/litradar.log</code>.</p>
+{% endblock %}

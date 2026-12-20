@@ -168,9 +168,14 @@ details p { margin-top: 12px; }
 .pdf .btn { height: 32px; padding: 0 12px; font-size: 13px; }
 iframe { width: 100%; flex: 1; border: 0; background: var(--sunken); }
 
-/* Profile */
+/* Profile and schedule */
 .editor textarea { border: 0; padding: 20px 24px; border-radius: 0 0 var(--radius) var(--radius); background: none; font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .editor button { height: 34px; }
+input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--act); }
+.check { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 24px; font-weight: 620; cursor: pointer; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+.field { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 580; }
+.field ~ p { margin-top: 6px; }
 .notice { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 560; }
 .notice.bad { background: var(--bad-soft); color: var(--bad); }
 
@@ -240,5 +245,8 @@ iframe { width: 100%; flex: 1; border: 0; background: var(--sunken); }
   .ask div span { display: none; }
   .ask button { flex: 1; }
 }
-@media (max-width: 480px) { .brand { font-size: 0; gap: 0; } }
+@media (max-width: 560px) {
+  .side { flex-wrap: wrap; }
+  .side nav { order: 1; width: 100%; justify-content: space-between; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 3s !important; } }

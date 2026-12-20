@@ -1,4 +1,4 @@
-"""The web pages: library, paper (with the PDF), search, ask and profile."""
+"""The web pages: library, paper (with the PDF), search, ask, profile and schedule."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHTTPException      # also covers unknown URLs
 
-from litradar import profile
+from litradar import profile, schedule
 from litradar.ask import ask
 from litradar.config import LitError
 from litradar.db import connect, get_paper
@@ -91,3 +91,24 @@ def save_profile(request: Request, text: str = Form("")):
     except LitError as e:                # show the editor again with what was typed
         return templates.TemplateResponse(request, "profile.html", {"text": text, "error": str(e)}, status_code=400)
     return RedirectResponse("/profile?saved=true", status_code=303)
+
+
+def _schedule_page(request: Request, typed: dict | None = None, *, saved=False, error="", status=200):
+    now = schedule.load()
+    return templates.TemplateResponse(request, "schedule.html", {
+        "now": now, "s": typed or now, "saved": saved, "error": error, "max_papers": schedule.MAX_PAPERS,
+    }, status_code=status)
+
+
+@app.get("/schedule")
+def schedule_page(request: Request, saved: bool = False):
+    return _schedule_page(request, saved=saved)
+
+
+@app.post("/schedule")
+def save_schedule(request: Request, on: bool = Form(False), time: str = Form(""), papers: int = Form()):
+    try:
+        schedule.save(on, time, papers)
+    except LitError as e:                # show the form again with what was typed
+        return _schedule_page(request, {"on": on, "time": time, "papers": papers}, error=str(e), status=400)
+    return RedirectResponse("/schedule?saved=true", status_code=303)
