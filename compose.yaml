@@ -1,0 +1,17 @@
+name: litradar
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lit}
+      POSTGRES_DB: ${POSTGRES_DB:-litradar}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:
