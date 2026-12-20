@@ -2,11 +2,13 @@
 
 claude()       paid, writes cited answers
 local_model()  free, Ollama, writes summaries
+local_stream() free, Ollama, answers searches word by word
 embed()        free, turns text into vectors for search
 """
 
 import json
 import time
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
 
@@ -88,6 +90,30 @@ def local_model(prompt: str, *, system: str, schema: dict, purpose: str) -> dict
         return json.loads(r["message"]["content"])
     except ValueError as e:
         raise LitError("the local model did not return complete JSON") from e
+
+
+async def local_stream(prompt: str, *, system: str, purpose: str) -> AsyncIterator[str]:
+    """Plain text from the local Ollama model as it is written. Closing it stops the model. Free."""
+    s = settings()
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=3600) as client, client.stream("POST", f"{s.ollama_url}/api/chat", json={
+            "model": s.summary_model, "stream": True, "think": False,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            # sized to the prompt, in steps: a changed num_ctx makes Ollama reload the model
+            "options": {"num_ctx": ((len(system) + len(prompt)) // 3 // 4096 + 1) * 4096 + 1024,
+                        "num_predict": 500, "temperature": 0.2},
+        }) as resp:
+            if resp.status_code != 200:
+                raise LitError(f"Ollama failed ({resp.status_code}): {(await resp.aread()).decode()[:200]}")
+            async for line in resp.aiter_lines():
+                r = json.loads(line)
+                if "error" in r:
+                    raise LitError(f"Ollama failed: {r['error']}")
+                yield r["message"]["content"]
+    except httpx.HTTPError as e:
+        raise LitError("The local model isn't answering. Is the Ollama app running?") from e
+    _log(purpose, s.summary_model, r.get("prompt_eval_count", 0), r.get("eval_count", 0), t0, 0)
 
 
 @lru_cache

@@ -14,7 +14,7 @@ to a summary of it, search everything you've saved, and ask questions about it.
 | **Summary** | A local model writes the takeaway, problem, approach, key results, limitations and why it matters to you. Written once, then saved. | free, ~20 min |
 | **How to recreate it** | Part of the summary: data, model, training, evaluation, compute and code, plus what wasn't found and where the paper contradicts itself. | free |
 | **Schedule** | Turn the nightly run on or off, and set its start time and number of papers. | free |
-| **Search** | Finds passages by meaning, not just matching words. | free |
+| **Search** | Answers your question from your papers in 1 to 2 minutes, using the local model, and links each claim to its passage. The passages show straight away, found by meaning. | free |
 | **Ask** | Claude answers a question using only your papers, with quotes. | ~$0.03 |
 | **Quote check** | Marks every quote ✓ if it's really in the paper, ✗ if not. | free |
 | **Daily papers** | Every night, adds the new arXiv papers (15 by default) that best match your interests, with PDF and full text, and summarises them. Never adds the same paper twice. | free |
@@ -95,7 +95,8 @@ SUMMARISE (free, slow, once per paper)
   tables + setup passages ─► prompt 2: recreate it ─┴─► quotes.py checks each quote ─► saved
 
 SEARCH (free)
-  your words ─► 384 numbers ─► search.py: closest pieces in Postgres ─► list of passages
+  your words ─► 384 numbers ─► search.py: closest 8 pieces in Postgres ─► list of passages
+                                            └─► best 4 ─► ask.py: local model ─► answer
 
 ASK (paid)
   question ─► search.py: best 8 pieces ─► ask.py: Claude ─► quotes.py checks each quote ─► answer
@@ -111,7 +112,8 @@ NEW PAPERS (free)
    the database schema.
 2. **Adding papers.** Downloads the PDF, extracts its text, splits it into chunks and embeds them
    locally. Also fetches abstracts of new papers and scores them against `profile.md`.
-3. **Search and ask.** Search finds passages by meaning and is free. Ask sends the best passages to
+3. **Search and ask.** Search finds passages by meaning, and on the web page the local model answers from
+   the best 4, for free. Ask sends the best passages to
    Claude and checks that each quote is in its source.
 4. **Summaries.** Two prompts run through Ollama: a summary, and the details needed to recreate the
    work. Quotes are checked against the paper, and the result is saved with it.
@@ -131,7 +133,7 @@ Everything is in `src/litradar/`:
 | `schedule.py` | The nightly job's on/off, time and number of papers |
 | `search.py` | Finds the closest passages |
 | `summary.py`, `prompts.py` | Writes and saves summaries |
-| `ask.py` | Answers questions with Claude |
+| `ask.py` | Answers questions, with the local model or Claude |
 | `quotes.py` | Checks quotes against the paper |
 | `arxiv.py` | Gets paper details and PDFs |
 | `models.py` | All AI calls: the local model, Claude, embeddings |

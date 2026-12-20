@@ -3,13 +3,13 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHTTPException      # also covers unknown URLs
 
 from litradar import profile, schedule
-from litradar.ask import ask
-from litradar.config import LitError
+from litradar.ask import answer, ask
+from litradar.config import LitError, settings
 from litradar.db import connect, get_paper
 from litradar.ingest import add, pdf_path
 from litradar.search import search
@@ -71,7 +71,23 @@ def add_page(ref: str = Form()):
 @app.get("/search")
 def search_page(request: Request, q: str = ""):
     hits = search(q) if q.strip() else None
-    return templates.TemplateResponse(request, "search.html", {"q": q, "hits": hits})
+    return templates.TemplateResponse(request, "search.html", {
+        "q": q, "hits": hits, "read": settings().answer_passages})
+
+
+@app.get("/answer")
+def answer_text(q: str):
+    """The free answer for a search, streamed. An error arrives as a last part starting with a NUL."""
+    hits = search(q)[:settings().answer_passages]
+
+    async def text():
+        try:
+            async for part in answer(q, hits):
+                yield part
+        except LitError as e:
+            yield f"\0{e}"
+
+    return StreamingResponse(text() if hits else iter(()), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/ask")

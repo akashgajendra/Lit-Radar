@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     # Search
     sim_floor: float = 0.55              # bge-small: unrelated text ~0.45, relevant 0.7+
+    answer_passages: int = 4             # how many the local model reads to answer; each adds ~15 s
     quote_match_threshold: int = 85      # fuzzy match, 0-100
 
     # Scheduled fetch

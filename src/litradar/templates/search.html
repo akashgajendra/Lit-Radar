@@ -6,14 +6,14 @@
 <div{% if not q %} class="fresh"{% endif %}>
 <div class="head"><div>
   <h1>Research your library</h1>
-  <p>Retrieve passages by meaning, or get an answer with verified citations</p>
+  <p>Ask a question and get an answer from your papers, with the passages it came from</p>
 </div></div>
 <form class="card ask" action="/search">
   <input name="q" value="{{ q }}" placeholder="Enter a topic or research question" aria-label="Topic or research question" required autofocus>
   <div>
-    <span class="muted small">Search is free. Asking costs about $0.03.</span>
-    <button class="quiet" data-busy="Searching…">{{ icon("search") }}Search</button>
-    <button formaction="/ask" formmethod="post" data-busy="Asking Claude…">{{ icon("chat") }}Ask Claude</button>
+    <span class="muted small">Search is free and answers in 1 to 2 minutes. Claude is faster and costs about $0.03.</span>
+    <button data-busy="Searching…">{{ icon("search") }}Search</button>
+    <button class="quiet" formaction="/ask" formmethod="post" data-busy="Asking Claude…">{{ icon("chat") }}Ask Claude</button>
   </div>
 </form>
 {% if not q %}
@@ -40,15 +40,24 @@
   {% endif %}
 </section>
 {% endif %}
-{% if hits %}<p class="muted small">{{ hits|length }} passage{{ "s" if hits|length != 1 }}, closest in meaning first</p>{% endif %}
+{% if hits %}
+<section class="card answer" id="answer">
+  <h2>Answer</h2>
+  <p class="muted" id="wait" role="status">Reading the {{ "best passage" if hits|length == 1 or read == 1 else "%d best passages"|format([hits|length, read]|min) }}. The answer starts in about a minute.</p>
+  <div class="text" hidden></div>
+  <p class="muted small" id="from" style="margin-top:12px" hidden>Written by the local model from passages S1{% if [hits|length, read]|min > 1 %} to S{{ [hits|length, read]|min }}{% endif %} below. It can misread them, so check the source.</p>
+</section>
+<p class="muted small">{{ hits|length }} passage{{ "s" if hits|length != 1 }}, closest in meaning first</p>
+{% endif %}
 {% for pid in (hits or [])|map(attribute="paper_id")|unique %}
 {% set found = hits|selectattr("paper_id", "equalto", pid)|list %}
 <section class="card hits">
   <header><a href="/paper?id={{ pid }}">{{ found[0].title }}</a></header>
   {% for h in found %}
-  <a href="/paper?id={{ pid }}{% if h.page %}&page={{ h.page }}{% endif %}">
-    <span class="badge good">{{ "Page %d"|format(h.page) if h.page else "Abstract" }}</span>
-    <span class="quote">{{ h.content.split("\n", 1)[1]|truncate(320) }}</span>
+  {% set n = hits.index(h) + 1 %}
+  <a{% if n <= read %} id="S{{ n }}"{% endif %} href="/paper?id={{ pid }}{% if h.page %}&page={{ h.page }}{% endif %}">
+    <span class="tags">{% if n <= read %}<span class="badge">S{{ n }}</span>{% endif %}<span class="badge good">{{ "Page %d"|format(h.page) if h.page else "Abstract" }}</span></span>
+    <span class="quote">{{ h.content.split("\n", 1)[1] }}</span>
     {{ match(h.similarity) }}
   </a>
   {% endfor %}
@@ -59,12 +68,45 @@
 </div>
 {% endblock %}
 {% block script %}
-{% if a %}
+{% if a or hits %}
 <script>
-  // Link [S1] in the answer to its source. innerHTML is already escaped text here.
-  const t = document.querySelector(".answer .text");
-  t.innerHTML = t.innerHTML.replace(/\[(S\d+)\]/g, (m, s) =>
-    document.getElementById(s) ? `<a class="ref" href="#${s}">${s}</a>` : m);
+  // Link [S1] in an answer to its source. innerHTML is already escaped text here.
+  function linkSources(t) {
+    t.innerHTML = t.innerHTML.replace(/\[S\d+(?:, ?S\d+)*\]/g, m => m.replace(/S\d+/g, s =>
+      document.getElementById(s) ? `<a class="ref" href="#${s}">${s}</a>` : s).replace(/^\[|\]$/g, ""));
+  }
+  const box = document.querySelector(".answer .text");
+  {% if a %}
+  linkSources(box);
+  {% else %}
+  (async () => {
+    const wait = document.getElementById("wait"), key = "answer:" + {{ q|tojson }};
+    let text = sessionStorage.getItem(key) || "";      // so coming back from a source doesn't ask again
+    const show = () => { box.textContent = text; box.hidden = !text; wait.hidden = !!text; };
+    const fail = m => { wait.textContent = m; wait.className = "no"; wait.hidden = false; };
+    if (!text) {
+      const slow = setTimeout(() => {
+        wait.textContent = "Still waiting. The local model may be busy writing summaries.";
+      }, 150000);
+      let error = "";
+      try {
+        const r = await fetch("/answer?q=" + encodeURIComponent({{ q|tojson }}));
+        if (!r.ok) throw 0;
+        const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+        for (let raw = "", part; !(part = await reader.read()).done;) {
+          raw += part.value;
+          [text, error = ""] = raw.split("\0");
+          show();
+        }
+        if (!text.trim() && !error) error = "The local model returned no answer. Try again.";
+      } catch { error = "The answer stopped early. Reload the page to try again."; }
+      clearTimeout(slow);
+      if (error) fail(error); else sessionStorage.setItem(key, text);
+    } else show();
+    linkSources(box);
+    document.getElementById("from").hidden = !text;
+  })();
+  {% endif %}
 </script>
 {% endif %}
 {% endblock %}
