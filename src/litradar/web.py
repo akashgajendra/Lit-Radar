@@ -3,8 +3,9 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as AnyHTTPException      # also covers unknown URLs
 
 from litradar.ask import ask
 from litradar.config import LitError
@@ -18,14 +19,24 @@ templates = Jinja2Templates(Path(__file__).with_name("templates"))
 
 @app.exception_handler(LitError)
 def expected_error(request: Request, e: LitError):
-    return PlainTextResponse(f"error: {e}", status_code=502)
+    return _error(request, str(e), 502)
+
+
+@app.exception_handler(AnyHTTPException)
+def http_error(request: Request, e: AnyHTTPException):
+    return _error(request, str(e.detail), e.status_code)
+
+
+def _error(request: Request, message: str, status: int):
+    return templates.TemplateResponse(request, "error.html", {"message": message, "status": status},
+                                      status_code=status)
 
 
 @app.get("/")
 def library(request: Request):
     with connect() as conn:
         papers = conn.execute(
-            "SELECT id, title, published_at, score, summary->>'takeaway' AS takeaway,"
+            "SELECT id, title, abstract, authors, published_at, score, summary->>'takeaway' AS takeaway,"
             " EXISTS (SELECT 1 FROM paper_pages g WHERE g.paper_id = p.id) AS has_text"
             " FROM papers p ORDER BY score DESC NULLS LAST LIMIT 200"
         ).fetchall()

@@ -1,51 +1,146 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, match, day %}
 {% block title %}{{ p.title }}{% endblock %}
-{% block width %}1100px{% endblock %}
-{% macro quote(r) %}<br><span class="muted">{% if r.verified %}✓ <a href="/pdf?id={{ p.id }}&page={{ r.page }}#page={{ r.page }}" target="pdf" onclick="document.getElementById('pdf').scrollIntoView()">p.{{ r.page }}</a>{% else %}✗ quote not found in the paper{% endif %}: “{{ r.quote }}”</span>{% endmacro %}
+{% block width %}1680px{% endblock %}
+{% macro where(r) %}{% if r.verified %}<a class="badge good where" href="/pdf?id={{ p.id }}&page={{ r.page }}#page={{ r.page }}&navpanes=0&view=FitH" target="pdf" title="Show in the PDF">✓ p.{{ r.page }}</a>{% else %}<span class="badge miss where">✗ quote not found</span>{% endif %}{% endmacro %}
+{% macro facts(items, key) %}<ul class="facts">{% for r in items %}<li><div>{{ r[key] }}{% if r.whose and r.whose|lower != "this paper" %} <span class="badge">{{ r.whose }}</span>{% endif %}</div>{{ where(r) }}<div class="quote">“{{ r.quote }}”</div></li>{% endfor %}</ul>{% endmacro %}
 {% block body %}
-<h2 style="margin-bottom:.3rem">{{ p.title }}</h2>
-<div class="muted">
-  {{ p.id }} · {{ p.published_at.date() }} · {{ p.authors[:8]|join(", ") }}{% if p.authors|length > 8 %} et al.{% endif %}
-  · <a href="{{ p.url }}" target="_blank" rel="noopener">arXiv page</a>
+<a class="crumb" href="/">{{ icon("back") }}Library</a>
+<div class="paper-head">
+  <div>
+    <h1>{{ p.title }}</h1>
+    <div class="facts-line">
+      <span>{{ p.authors[:8]|join(", ") }}{% if p.authors|length > 8 %} et al.{% endif %}</span>
+      <span>{{ day(p.published_at) }}</span>
+      <span>{{ p.id }}</span>
+      {{ match(p.score) }}
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn quiet" href="{{ p.url }}" target="_blank" rel="noopener">arXiv page{{ icon("out") }}</a>
+  </div>
 </div>
+<div class="split">
 {% if p.summary %}{% set s = p.summary %}
-<h3>Summary</h3>
-<p><strong>{{ s.takeaway }}</strong></p>
-{% if s.recreate %}
-<p class="msg"><strong>Recreation details</strong><br>
-  {% for area, facts in s.recreate.items() if facts %}{% if loop.first %}<span class="ok">✓ Found:</span> {% endif %}<a href="#recreate">{{ area }}</a>{{ ", " if not loop.last }}{% endfor %}
-  {% for area, facts in s.recreate.items() if not facts %}{% if loop.first %}<br><span class="no">✗ Not found:</span> {% endif %}{{ area }}{{ ", " if not loop.last }}{% endfor %}
-</p>
-{% endif %}
-<p><strong>Problem:</strong> {{ s.problem }}</p>
-<p><strong>Approach:</strong> {{ s.approach }}</p>
-<h3>Key results</h3>
-<ul>{% for r in s.results %}<li>{{ r.result }}{{ quote(r) }}</li>{% endfor %}</ul>
-{% if s.recreate %}
-<h3 id="recreate">How to recreate it</h3>
-{% for area in ["data", "model", "training", "evaluation", "compute", "code"] if s.recreate[area] %}
-<strong>{{ area|capitalize }}</strong>
-<ul>{% for r in s.recreate[area] %}<li>{{ r.detail }}{% if r.whose and r.whose|lower != "this paper" %} <span class="muted">({{ r.whose }})</span>{% endif %}{{ quote(r) }}</li>{% endfor %}</ul>
-{% endfor %}
-{% if s.missing %}<strong>Not found in the text</strong><ul>{% for m in s.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
-{% endif %}
-{% if s.conflicts %}
-<h3>Where the paper contradicts itself</h3>
-<ul>{% for c in s.conflicts %}<li>{{ c.detail }}{{ quote(c) }}<br><span class="muted">vs. “{{ c.other_quote }}”</span></li>{% endfor %}</ul>
-{% endif %}
-<p><strong>Why it matters to you:</strong> {{ s.why_it_matters }}</p>
-<p><strong>Limitations:</strong> {{ s.limitations }}</p>
-{% if s.cut %}<p class="no">This paper was too long to read in full, so details may be missed.</p>{% endif %}
-<p class="muted">Written by {{ s.model }}, running on this machine. ✓ means the quote is in the paper, not that the model read it correctly.</p>
+<article class="card sheet">
+  <nav class="jump" aria-label="Sections">
+    <a href="#summary">Summary</a><a href="#results">Results</a>
+    {% if s.recreate %}<a href="#recreate">Recreate it</a>{% endif %}
+    {% if s.conflicts %}<a href="#conflicts">Contradictions</a>{% endif %}
+    <a href="#limits">Limitations</a>
+  </nav>
+  {% if s.cut %}<p class="note">This paper was too long to read in full, so details may be missed.</p>{% endif %}
+  <section id="summary">
+    <p class="lead">{{ s.takeaway }}</p>
+    <div class="qa">
+      <div><h3>Problem</h3><p>{{ s.problem }}</p></div>
+      <div><h3>Approach</h3><p>{{ s.approach }}</p></div>
+    </div>
+    <div class="panel"><h3>Why it matters to you</h3><p>{{ s.why_it_matters }}</p></div>
+  </section>
+  <section id="results"><h2>Key results</h2>{{ facts(s.results, "result") }}</section>
+  {% if s.recreate %}
+  {% set areas = ["data", "model", "training", "evaluation", "compute", "code"] %}
+  <section id="recreate">
+    <h2>How to recreate it</h2>
+    <div class="tabs" role="tablist" aria-label="Areas" hidden>
+      {% for area in areas if s.recreate[area] %}<button type="button" role="tab" id="tab-{{ area }}" aria-controls="area-{{ area }}">{{ area|capitalize }} <small>{{ s.recreate[area]|length }}</small></button>{% endfor %}
+    </div>
+    {% for area in areas if s.recreate[area] %}
+    <div class="area" role="tabpanel" id="area-{{ area }}" aria-labelledby="tab-{{ area }}"><h3>{{ area|capitalize }}</h3>{{ facts(s.recreate[area], "detail") }}</div>
+    {% endfor %}
+    {% set empty = [] %}{% for area in areas if not s.recreate[area] %}{% set _ = empty.append(area) %}{% endfor %}
+    {% if empty or s.missing %}
+    <div class="gaps">
+      {% if empty %}<h3>Nothing found about</h3><p>{{ empty|join(", ")|capitalize }}</p>{% endif %}
+      {% if s.missing %}<h3>Not found in the text</h3><ul>{% for m in s.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if s.conflicts %}
+  <section id="conflicts">
+    <h2>Where the paper contradicts itself</h2>
+    {% for c in s.conflicts %}
+    <div class="clash"><p>{{ c.detail }}</p>
+      <div><div>{{ where(c) }}<p class="quote">“{{ c.quote }}”</p></div><div><span class="badge">Compared with</span><p class="quote">“{{ c.other_quote }}”</p></div></div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  <section id="limits"><h2>Limitations</h2><p>{{ s.limitations }}</p></section>
+  <section><details><summary>Abstract</summary><p>{{ p.abstract }}</p></details></section>
+  <footer class="muted small">Written by {{ s.model }}, running on this machine. ✓ means the quote is in the paper, not that the model read it correctly.</footer>
+</article>
 {% else %}
-<h3>Abstract</h3>
-<p>{{ p.abstract }}</p>
-<p class="muted">No summary yet. Run <code>lit summarize {{ p.id }}</code>.</p>
+<article class="card sheet">
+  <section><h2>Abstract</h2><p>{{ p.abstract }}</p></section>
+  <section>
+    <h3>No summary yet</h3>
+    <p class="muted">Run this in a terminal. It's free and takes several minutes.</p>
+    <div class="cmd"><code>uv run lit summarize {{ p.id }}</code><button class="quiet" type="button" id="copy">Copy</button></div>
+  </section>
+</article>
 {% endif %}
-<h3>Paper</h3>
 {% if has_pdf %}
-<iframe id="pdf" name="pdf" src="/pdf?id={{ p.id }}#page={{ page }}" title="{{ p.title }}"></iframe>
+<section class="card pdf" id="paper-pdf">
+  <div class="bar">Paper <a class="btn quiet" href="/pdf?id={{ p.id }}" target="_blank">Open in new tab</a></div>
+  <iframe id="pdf" name="pdf" src="/pdf?id={{ p.id }}#page={{ page }}&navpanes=0&view=FitH" title="{{ p.title }}"></iframe>
+</section>
 {% else %}
-<form action="/add" method="post"><input type="hidden" name="ref" value="{{ p.id }}"><button>Add full paper</button></form>
+<section class="card empty">
+  {{ icon("library") }}
+  <h2>Only the abstract is saved</h2>
+  <p>Add the full paper to read it here and search inside it.</p>
+  <form action="/add" method="post" style="margin-top:16px"><input type="hidden" name="ref" value="{{ p.id }}"><button data-busy="Adding…">{{ icon("plus") }}Add full paper</button></form>
+</section>
 {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+  // Mark the quote being shown. On narrow screens the PDF sits below the text, so bring it into view
+  document.querySelectorAll('a[target="pdf"]').forEach(a => a.addEventListener("click", () => {
+    document.querySelector(".where[aria-current]")?.removeAttribute("aria-current");
+    a.setAttribute("aria-current", "true");
+    if (matchMedia("(max-width: 1180px)").matches) document.getElementById("paper-pdf")?.scrollIntoView();
+  }));
+
+  // One recreate area at a time; without JavaScript they are all listed
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  function pick(tab) {
+    for (const t of tabs) {
+      t.setAttribute("aria-selected", t === tab);
+      t.tabIndex = t === tab ? 0 : -1;
+      const area = document.getElementById(t.getAttribute("aria-controls"));
+      area.hidden = t !== tab;
+      area.querySelector("h3").hidden = true;
+    }
+  }
+  if (tabs.length) { pick(tabs[0]); tabs[0].parentElement.hidden = false; }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => pick(t));
+    t.addEventListener("keydown", e => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      pick(next); next.focus();
+    });
+  });
+
+  // Underline the section being read
+  const links = [...document.querySelectorAll(".jump a")];
+  function spy() {
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    const read = links.filter(a => document.querySelector(a.hash).getBoundingClientRect().top < 140);
+    const now = atEnd && scrollY > 0 ? links.at(-1) : read.at(-1) || links[0];
+    links.forEach(a => a === now ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+  }
+  if (links.length) { addEventListener("scroll", spy, { passive: true }); spy(); }
+
+  document.getElementById("copy")?.addEventListener("click", async e => {
+    await navigator.clipboard.writeText(e.target.previousElementSibling.textContent);
+    e.target.textContent = "Copied";
+  });
+</script>
 {% endblock %}

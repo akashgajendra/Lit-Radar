@@ -1,23 +1,72 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, match, day %}
 {% block body %}
-<h2>Library <span class="muted">{{ total }} papers, best match to your profile first</span></h2>
-<form action="/add" method="post">
-  <input name="ref" placeholder="arXiv ID or link, e.g. 2306.15006" required>
-  <button>Add paper</button>
-</form>
-<table>
-  <tr><th>Match</th><th>Paper</th><th>Published</th></tr>
-  {% for p in papers %}
-  <tr>
-    <td>{{ "%.2f"|format(p.score or 0) }}</td>
-    <td><a href="/paper?id={{ p.id }}">{{ p.title }}</a>{% if p.takeaway %}<br>{{ p.takeaway }}{% endif %}
-      <br><span class="muted">{{ "full text" if p.has_text else "abstract only" }}</span></td>
-    <td class="muted" style="white-space:nowrap">{{ p.published_at.date() }}</td>
-  </tr>
+<div class="head">
+  <div>
+    <h1>Library</h1>
+    <p>{{ total }} paper{{ "s" if total != 1 }}, best match to your profile first</p>
+  </div>
+  <form class="add" action="/add" method="post">
+    <input name="ref" placeholder="arXiv ID or link, e.g. 2306.15006" aria-label="arXiv ID or link" required>
+    <button data-busy="Adding…">{{ icon("plus") }}Add paper</button>
+  </form>
+</div>
+<section class="card">
+  {% if papers %}
+  <div class="bar tools">
+    <div class="seg" role="group" aria-label="Show">
+      <button type="button" data-show="" aria-pressed="true">All <small>{{ papers|length }}</small></button>
+      <button type="button" data-show="text" aria-pressed="false">Full text <small>{{ papers|selectattr('has_text')|list|length }}</small></button>
+      <button type="button" data-show="summary" aria-pressed="false">Summarised <small>{{ papers|selectattr('takeaway')|list|length }}</small></button>
+    </div>
+    <input id="filter" type="search" placeholder="Filter by title or author" aria-label="Filter by title or author">
+  </div>
+  <ul class="papers">
+    {% for p in papers %}
+    <li data-has="{{ 'text ' if p.has_text }}{{ 'summary' if p.takeaway }}">
+      <div>
+        <a class="title" href="/paper?id={{ p.id }}">{{ p.title }}</a>
+        <p class="take">{{ p.takeaway or p.abstract }}</p>
+        <div class="facts-line">
+          {% if p.takeaway %}<span class="badge good">Summarised</span>{% elif p.has_text %}<span class="badge good">Full text</span>{% else %}<span class="badge">Abstract only</span>{% endif %}
+          <span class="by">{{ p.authors[:3]|join(", ") }}{% if p.authors|length > 3 %} and {{ p.authors|length - 3 }} more{% endif %}</span>
+          <span>{{ day(p.published_at) }}</span>
+        </div>
+      </div>
+      {{ match(p.score) }}
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="empty" id="none" hidden><h2>No papers match</h2><p>Try another word, or show all papers.</p></div>
   {% else %}
-  <tr><td colspan="3" class="muted">No papers yet. Run <code>lit add 2306.15006</code>.</td></tr>
-  {% endfor %}
-</table>
-{% if total > papers|length %}<p class="muted">Showing the top {{ papers|length }}. Use search to find the rest.</p>{% endif %}
-<p class="muted">Spent on Claude so far: ${{ "%.2f"|format(spent) }}</p>
+  <div class="empty">{{ icon("library") }}<h2>No papers yet</h2><p>Paste an arXiv link above to add your first paper, or run <code>lit ingest</code> to fetch recent abstracts.</p></div>
+  {% endif %}
+</section>
+<p class="muted small" style="margin-top:14px">{% if total > papers|length %}Showing the top {{ papers|length }}. Use search to find the rest. {% endif %}Spent on Claude so far: ${{ "%.2f"|format(spent) }}</p>
+{% endblock %}
+{% block script %}
+{% if papers %}
+<script>
+  const filter = document.getElementById("filter"), tabs = [...document.querySelectorAll("[data-show]")];
+  const rows = [...document.querySelectorAll(".papers > li")];
+  let show = "";
+  function apply() {
+    const words = filter.value.toLowerCase().split(/\s+/);
+    let shown = 0;
+    for (const r of rows) {
+      const text = (r.querySelector(".title").textContent + " " + r.querySelector(".by").textContent).toLowerCase();
+      r.hidden = !(r.dataset.has.includes(show) && words.every(w => text.includes(w)));
+      shown += !r.hidden;
+    }
+    document.getElementById("none").hidden = shown > 0;
+  }
+  filter.addEventListener("input", apply);
+  for (const t of tabs) t.addEventListener("click", () => {
+    show = t.dataset.show;
+    tabs.forEach(x => x.setAttribute("aria-pressed", x === t));
+    apply();
+  });
+  apply();
+</script>
+{% endif %}
 {% endblock %}

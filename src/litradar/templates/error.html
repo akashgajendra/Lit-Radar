@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Something went wrong{% endblock %}
+{% block width %}720px{% endblock %}
+{% block body %}
+<div class="card empty" style="margin-top:10vh">
+  {{ icon("alert") }}
+  <h2>{{ "Not found" if status == 404 else "That didn't work" }}</h2>
+  <p style="overflow-wrap:anywhere">{{ message }}</p>
+  <a class="btn quiet" href="/" style="margin-top:20px">Back to library</a>
+</div>
+{% endblock %}

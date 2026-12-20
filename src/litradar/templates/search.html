@@ -1,28 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Search · litradar{% endblock %}
+{% from "_macros.html" import icon, match %}
+{% block title %}Research{% endblock %}
+{% block width %}920px{% endblock %}
 {% block body %}
-<form action="/search">
-  <input name="q" value="{{ q }}" placeholder="A topic or a question" required autofocus>
-  <button>Search (free)</button>
-  <button formaction="/ask" formmethod="post">Ask Claude (~$0.03)</button>
-</form>
-{% if a %}
-<div class="msg">
-  <div class="answer">{{ a.answer }}</div>
-  <div class="cites">
-    {% for c in a.citations %}
-    <div>{% if c.verified %}<span class="ok">✓</span>{% else %}<span class="no">✗ quote not found</span>{% endif %}
-      [{{ c.source }}] {% if c.paper_id %}<a href="/paper?id={{ c.paper_id }}{% if c.page %}&page={{ c.page }}{% endif %}">{{ c.paper_id }}{% if c.page %}, p.{{ c.page }}{% endif %}</a>{% endif %} “{{ c.quote }}”</div>
-    {% endfor %}
+<div{% if not q %} class="fresh"{% endif %}>
+<div class="head"><div>
+  <h1>Research your library</h1>
+  <p>Retrieve passages by meaning, or get an answer with verified citations</p>
+</div></div>
+<form class="card ask" action="/search">
+  <input name="q" value="{{ q }}" placeholder="Enter a topic or research question" aria-label="Topic or research question" required autofocus>
+  <div>
+    <span class="muted small">Search is free. Asking costs about $0.03.</span>
+    <button class="quiet" data-busy="Searching…">{{ icon("search") }}Search</button>
+    <button formaction="/ask" formmethod="post" data-busy="Asking Claude…">{{ icon("chat") }}Ask Claude</button>
   </div>
+</form>
+{% if not q %}
+<div class="tries" aria-label="Example searches">
+  {% for t in ["how is DNA tokenized", "what data was used for training", "which hardware was used"] %}<a href="/search?q={{ t|urlencode }}">{{ t }}</a>{% endfor %}
 </div>
 {% endif %}
-{% for h in hits or [] %}
-<div class="msg">
-  <a href="/paper?id={{ h.paper_id }}{% if h.page %}&page={{ h.page }}{% endif %}">{{ h.title }}</a>
-  <span class="muted">{{ "p.%d"|format(h.page) if h.page else "abstract" }} · match {{ "%.2f"|format(h.similarity) }}</span>
-  <p>{{ h.content.split("\n", 1)[1]|truncate(400) }}</p>
-</div>
+<div class="results">
+{% if a %}
+<section class="card answer">
+  <h2 style="margin-bottom:8px">Answer</h2>
+  <div class="text">{{ a.answer }}</div>
+  {% if a.citations %}
+  <ul class="sources">
+    {% for c in a.citations %}
+    <li id="{{ c.source }}">
+      <span class="badge">{{ c.source }}</span>
+      {% if c.paper_id %}<a href="/paper?id={{ c.paper_id }}{% if c.page %}&page={{ c.page }}{% endif %}">{{ c.paper_id }}{% if c.page %}, p.{{ c.page }}{% endif %}</a>{% endif %}
+      {% if c.verified %}<span class="ok small">✓ quote checked</span>{% else %}<span class="no small">✗ quote not found</span>{% endif %}
+      <div class="quote">“{{ c.quote }}”</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+{% if hits %}<p class="muted small">{{ hits|length }} passage{{ "s" if hits|length != 1 }}, closest in meaning first</p>{% endif %}
+{% for pid in (hits or [])|map(attribute="paper_id")|unique %}
+{% set found = hits|selectattr("paper_id", "equalto", pid)|list %}
+<section class="card hits">
+  <header><a href="/paper?id={{ pid }}">{{ found[0].title }}</a></header>
+  {% for h in found %}
+  <a href="/paper?id={{ pid }}{% if h.page %}&page={{ h.page }}{% endif %}">
+    <span class="badge good">{{ "Page %d"|format(h.page) if h.page else "Abstract" }}</span>
+    <span class="quote">{{ h.content.split("\n", 1)[1]|truncate(320) }}</span>
+    {{ match(h.similarity) }}
+  </a>
+  {% endfor %}
+</section>
 {% endfor %}
-{% if hits is not none and not hits %}<p class="muted">Nothing relevant in your papers.</p>{% endif %}
+{% if hits is not none and not hits %}<div class="card empty">{{ icon("search") }}<h2>Nothing relevant in your papers</h2><p>Try different words, or add more papers to your library.</p></div>{% endif %}
+</div>
+</div>
+{% endblock %}
+{% block script %}
+{% if a %}
+<script>
+  // Link [S1] in the answer to its source. innerHTML is already escaped text here.
+  const t = document.querySelector(".answer .text");
+  t.innerHTML = t.innerHTML.replace(/\[(S\d+)\]/g, (m, s) =>
+    document.getElementById(s) ? `<a class="ref" href="#${s}">${s}</a>` : m);
+</script>
+{% endif %}
 {% endblock %}
