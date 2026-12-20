@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     ingest_every_days: float = 2
     ingest_limit: int = 2000
 
+    # `lit daily`
+    daily_papers: int = 15
+    daily_lookback_days: float = 5       # arXiv lists papers days after they were submitted
+    daily_fetch_limit: int = 10_000      # ~500 abstracts a weekday; a safety stop
+
 
 @lru_cache
 def settings() -> Settings:

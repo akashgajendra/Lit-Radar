@@ -57,13 +57,16 @@ def _abstract_row(p: arxiv.Paper) -> tuple[str, None, str]:
     return p.id, None, f"[{p.title} | abstract]\n{p.abstract}"
 
 
+def _profile() -> str:
+    return Path(__file__).with_name("profile.md").read_text()
+
+
 def _score(conn) -> None:
     """Score every paper by how close its abstract is to profile.md."""
-    profile = Path(__file__).with_name("profile.md").read_text()
     conn.execute(
         "UPDATE papers p SET score = 1 - (c.embedding <=> %s) FROM chunks c"
         " WHERE c.paper_id = p.id AND c.page IS NULL",
-        (Vector(models.embed([profile], query=True)[0]),),
+        (Vector(models.embed([_profile()], query=True)[0]),),
     )
 
 
@@ -113,3 +116,21 @@ def ingest() -> int:
     if len(found) >= s.ingest_limit:     # older papers were cut off: next run covers them again
         raise LitError(f"saved {len(new)} new papers but hit INGEST_LIMIT={s.ingest_limit}; raise it")
     return len(new)
+
+
+def pick(days: float) -> list[tuple[float, arxiv.Paper]]:
+    """Papers from the last `days` days without full text here yet, best match to profile.md first."""
+    s = settings()
+    with connect() as conn:      # first, so a stopped database fails before the slow fetch
+        have = {r["paper_id"] for r in conn.execute("SELECT DISTINCT paper_id FROM paper_pages")}
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    found = arxiv.fetch_recent(s.arxiv_categories, since, s.daily_fetch_limit)
+    if not found:
+        raise LitError(f"arXiv returned no papers for the last {days:g} days")
+    new = list({p.id: p for p in found if p.id not in have}.values())
+    if not new:
+        return []
+    profile = models.embed([_profile()], query=True)[0]
+    vecs = models.embed([_abstract_row(p)[2] for p in new])
+    scores = [sum(a * b for a, b in zip(profile, v, strict=True)) for v in vecs]   # unit vectors: cosine
+    return sorted(zip(scores, new, strict=True), key=lambda x: x[0], reverse=True)

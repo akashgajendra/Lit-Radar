@@ -2,7 +2,7 @@
 
 import textwrap
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import psycopg
 import typer
@@ -35,18 +35,55 @@ def ingest() -> None:
 
 
 @app.command()
-def worker() -> None:
-    """Keep running, and fetch new papers every INGEST_EVERY_DAYS days (free)."""
-    from litradar.ingest import ingest as run_ingest, last_ingest
+def daily(limit: int | None = None, days: float | None = None, preview: bool = False) -> None:
+    """Add the best new papers and summarise them; --preview only lists them (free)."""
+    from litradar.db import connect
+    from litradar.ingest import add as add_paper, pick
+    from litradar.summary import summarize as summarize_paper
 
-    while True:
+    limit = settings().daily_papers if limit is None else limit
+    days = settings().daily_lookback_days if days is None else days
+    for wait in (0,) if preview else (0, 300, 900):      # after waking, Wi-Fi or Docker may lag
+        time.sleep(wait)
         try:
-            last = last_ingest()
-            if not last or datetime.now(timezone.utc) - last >= timedelta(days=settings().ingest_every_days):
-                typer.echo(f"{datetime.now():%Y-%m-%d %H:%M}  {run_ingest()} new papers")
-        except (LitError, psycopg.Error) as e:
-            typer.echo(f"{datetime.now():%Y-%m-%d %H:%M}  failed, retrying in an hour: {e}", err=True)
-        time.sleep(3600)
+            ranked = pick(days)
+            break
+        except (LitError, psycopg.OperationalError) as e:
+            error = e
+            typer.echo(f"{datetime.now():%Y-%m-%d %H:%M}  could not pick papers: {e}", err=True)
+    else:
+        raise error
+    if preview:
+        for score, p in ranked[:limit]:
+            typer.echo(f"{score:.3f}  {p.published_at:%b %d}  {p.id}  {p.title}")
+        typer.echo(f"top {min(limit, len(ranked))} of {len(ranked)} new papers; nothing saved")
+        return
+    added = 0
+    for score, p in ranked[:limit + 5]:                  # a few spares for papers that fail
+        if added == limit:
+            break
+        try:
+            add_paper(p.id)
+        except psycopg.OperationalError:
+            raise
+        except Exception as e:                           # one bad PDF must not stop the rest
+            typer.echo(f"skipped {p.id}: {e}", err=True)
+        else:
+            added += 1
+            typer.echo(f"added {p.id}  {score:.3f}  {p.title}")
+    typer.echo(f"{datetime.now():%Y-%m-%d %H:%M}  added {added} of {len(ranked)} new papers")
+    if ranked and limit and not added:
+        raise LitError("no paper could be added")
+    with connect() as conn:                              # includes any an earlier run didn't get to
+        todo = [r["id"] for r in conn.execute(
+            "SELECT id FROM papers p WHERE summary IS NULL"
+            " AND EXISTS (SELECT 1 FROM paper_pages WHERE paper_id = p.id) ORDER BY score DESC")]
+    for pid in todo:
+        try:
+            summarize_paper(pid)
+            typer.echo(f"{datetime.now():%Y-%m-%d %H:%M}  summarised {pid}")
+        except Exception as e:                           # the paper is saved either way
+            typer.echo(f"no summary for {pid}: {e}", err=True)
 
 
 @app.command()
