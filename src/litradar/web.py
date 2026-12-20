@@ -14,24 +14,6 @@ from litradar.db import connect, get_paper
 from litradar.ingest import add, pdf_path
 from litradar.search import search
 
-# The categories offered as checkboxes; any other can be typed in
-CATEGORIES = {
-    "Biology": {
-        "q-bio.BM": "Biomolecules", "q-bio.GN": "Genomics", "q-bio.MN": "Molecular networks",
-        "q-bio.QM": "Quantitative methods", "q-bio.NC": "Neurons and cognition",
-        "q-bio.CB": "Cell behavior", "q-bio.PE": "Populations and evolution",
-    },
-    "AI and statistics": {
-        "cs.LG": "Machine learning", "cs.AI": "Artificial intelligence", "cs.CL": "Language",
-        "cs.CV": "Computer vision", "cs.MA": "Multi-agent systems", "stat.ML": "Machine learning (statistics)",
-        "stat.AP": "Applied statistics",
-    },
-    "Software": {
-        "cs.SE": "Software engineering", "cs.DB": "Databases", "cs.DC": "Distributed computing",
-        "cs.IR": "Information retrieval", "cs.HC": "Human-computer interaction",
-    },
-}
-
 app = FastAPI(title="litradar", default_response_class=HTMLResponse)
 templates = Jinja2Templates(Path(__file__).with_name("templates"))
 
@@ -97,30 +79,15 @@ def ask_page(request: Request, q: str = Form()):
     return templates.TemplateResponse(request, "search.html", {"q": q, "a": ask(q), "hits": None})
 
 
-def _profile_page(request: Request, p: dict, other: str | None = None, *, saved=False, error="", status=200):
-    if other is None:
-        offered = {code for cats in CATEGORIES.values() for code in cats}
-        other = ", ".join(c for c in p["categories"] if c not in offered)
-    return templates.TemplateResponse(request, "profile.html", {
-        "p": p, "other": other, "groups": CATEGORIES, "saved": saved, "error": error,
-        "max_interests": profile.MAX_INTERESTS, "max_papers": profile.MAX_PAPERS, "max_days": profile.MAX_DAYS,
-    }, status_code=status)
-
-
 @app.get("/profile")
 def profile_page(request: Request, saved: bool = False):
-    with connect() as conn:
-        return _profile_page(request, profile.load(conn), saved=saved)
+    return templates.TemplateResponse(request, "profile.html", {"text": profile.FILE.read_text(), "saved": saved})
 
 
 @app.post("/profile")
-def save_profile(request: Request, interests: str = Form(""), categories: list[str] = Form([]),
-                 other: str = Form(""), daily_papers: int = Form(), lookback_days: float = Form()):
-    p = {"interests": interests, "categories": categories + other.replace(",", " ").split(),
-         "daily_papers": daily_papers, "lookback_days": lookback_days}
+def save_profile(request: Request, text: str = Form("")):
     try:
-        with connect() as conn:
-            profile.save(conn, **p)
-    except LitError as e:                # show the form again with what was typed
-        return _profile_page(request, p, other, error=str(e), status=400)
+        profile.save(text)
+    except LitError as e:                # show the editor again with what was typed
+        return templates.TemplateResponse(request, "profile.html", {"text": text, "error": str(e)}, status_code=400)
     return RedirectResponse("/profile?saved=true", status_code=303)

@@ -32,8 +32,7 @@ class Settings(BaseSettings):
     sim_floor: float = 0.55              # bge-small: unrelated text ~0.45, relevant 0.7+
     quote_match_threshold: int = 85      # fuzzy match, 0-100
 
-    # Fetching new papers. The Profile page replaces the categories, daily_papers and
-    # daily_lookback_days once it is saved.
+    # Scheduled fetch
     arxiv_categories: list[str] = [
         "q-bio.BM", "q-bio.GN", "q-bio.MN", "q-bio.QM", "q-bio.NC",
         "cs.LG", "cs.AI", "cs.CL", "stat.ML", "cs.SE",

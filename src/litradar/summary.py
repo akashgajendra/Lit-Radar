@@ -88,10 +88,8 @@ def summarize(paper_id: str, *, redo: bool = False) -> dict:
     pages = without_references(paper["pages"])
     limit = settings().summary_max_chars
     full, setup = "\n\n".join(pages), "\n\n".join(recreate_pages(paper_id, pages))
-    with connect() as conn:
-        interests = profile.load(conn)["interests"]
     summary = models.local_model(
-        f"<profile.md>\n{interests}\n</profile.md>\n\n<paper title=\"{paper['title']}\">\n{full[:limit]}\n</paper>\n\n"
+        f"<profile.md>\n{profile.FILE.read_text()}</profile.md>\n\n<paper title=\"{paper['title']}\">\n{full[:limit]}\n</paper>\n\n"
         + prompts.SUMMARY + prompts.FORMAT,
         system=prompts.SHARED, schema=SUMMARY_SCHEMA, purpose="summary",
     )

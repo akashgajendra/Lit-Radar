@@ -88,9 +88,7 @@ def ingest() -> int:
     s = settings()
     now = datetime.now(timezone.utc)
     since = last_ingest() or now - timedelta(days=s.ingest_every_days)
-    with connect() as conn:
-        categories = profile.load(conn)["categories"]
-    found = arxiv.fetch_recent(categories, since, s.ingest_limit)
+    found = arxiv.fetch_recent(s.arxiv_categories, since, s.ingest_limit)
     with connect() as conn:
         known = {r["id"] for r in conn.execute(
             "SELECT id FROM papers WHERE id = ANY(%s)", ([p.id for p in found],))}
@@ -107,20 +105,19 @@ def ingest() -> int:
     return len(new)
 
 
-def pick(days: float | None = None) -> list[tuple[float, arxiv.Paper]]:
-    """Recent papers without full text here yet, best match to your interests first."""
+def pick(days: float) -> list[tuple[float, arxiv.Paper]]:
+    """Papers from the last `days` days without full text here yet, best match to profile.md first."""
+    s = settings()
     with connect() as conn:      # first, so a stopped database fails before the slow fetch
         have = {r["paper_id"] for r in conn.execute("SELECT DISTINCT paper_id FROM paper_pages")}
-        wanted = profile.load(conn)
-    days = wanted["lookback_days"] if days is None else days
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    found = arxiv.fetch_recent(wanted["categories"], since, settings().daily_fetch_limit)
+    found = arxiv.fetch_recent(s.arxiv_categories, since, s.daily_fetch_limit)
     if not found:
         raise LitError(f"arXiv returned no papers for the last {days:g} days")
     new = list({p.id: p for p in found if p.id not in have}.values())
     if not new:
         return []
-    target = models.embed([wanted["interests"]], query=True)[0]
+    target = models.embed([profile.FILE.read_text()], query=True)[0]
     vecs = models.embed([_abstract_row(p)[2] for p in new])
     scores = [sum(a * b for a, b in zip(target, v, strict=True)) for v in vecs]   # unit vectors: cosine
     return sorted(zip(scores, new, strict=True), key=lambda x: x[0], reverse=True)
