@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }}{% endblock %}
+{% block width %}1100px{% endblock %}
+{% macro quote(r) %}<br><span class="muted">{% if r.verified %}✓ <a href="/pdf?id={{ p.id }}&page={{ r.page }}#page={{ r.page }}" target="pdf" onclick="document.getElementById('pdf').scrollIntoView()">p.{{ r.page }}</a>{% else %}✗ quote not found in the paper{% endif %}: “{{ r.quote }}”</span>{% endmacro %}
+{% block body %}
+<h2 style="margin-bottom:.3rem">{{ p.title }}</h2>
+<div class="muted">
+  {{ p.id }} · {{ p.published_at.date() }} · {{ p.authors[:8]|join(", ") }}{% if p.authors|length > 8 %} et al.{% endif %}
+  · <a href="{{ p.url }}" target="_blank" rel="noopener">arXiv page</a>
+</div>
+{% if p.summary %}{% set s = p.summary %}
+<h3>Summary</h3>
+<p><strong>{{ s.takeaway }}</strong></p>
+{% if s.recreate %}
+<p class="msg"><strong>Recreation details</strong><br>
+  {% for area, facts in s.recreate.items() if facts %}{% if loop.first %}<span class="ok">✓ Found:</span> {% endif %}<a href="#recreate">{{ area }}</a>{{ ", " if not loop.last }}{% endfor %}
+  {% for area, facts in s.recreate.items() if not facts %}{% if loop.first %}<br><span class="no">✗ Not found:</span> {% endif %}{{ area }}{{ ", " if not loop.last }}{% endfor %}
+</p>
+{% endif %}
+<p><strong>Problem:</strong> {{ s.problem }}</p>
+<p><strong>Approach:</strong> {{ s.approach }}</p>
+<h3>Key results</h3>
+<ul>{% for r in s.results %}<li>{{ r.result }}{{ quote(r) }}</li>{% endfor %}</ul>
+{% if s.recreate %}
+<h3 id="recreate">How to recreate it</h3>
+{% for area in ["data", "model", "training", "evaluation", "compute", "code"] if s.recreate[area] %}
+<strong>{{ area|capitalize }}</strong>
+<ul>{% for r in s.recreate[area] %}<li>{{ r.detail }}{% if r.whose and r.whose|lower != "this paper" %} <span class="muted">({{ r.whose }})</span>{% endif %}{{ quote(r) }}</li>{% endfor %}</ul>
+{% endfor %}
+{% if s.missing %}<strong>Not found in the text</strong><ul>{% for m in s.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}
+{% if s.conflicts %}
+<h3>Where the paper contradicts itself</h3>
+<ul>{% for c in s.conflicts %}<li>{{ c.detail }}{{ quote(c) }}<br><span class="muted">vs. “{{ c.other_quote }}”</span></li>{% endfor %}</ul>
+{% endif %}
+<p><strong>Why it matters to you:</strong> {{ s.why_it_matters }}</p>
+<p><strong>Limitations:</strong> {{ s.limitations }}</p>
+{% if s.cut %}<p class="no">This paper was too long to read in full, so details may be missed.</p>{% endif %}
+<p class="muted">Written by {{ s.model }}, running on this machine. ✓ means the quote is in the paper, not that the model read it correctly.</p>
+{% else %}
+<h3>Abstract</h3>
+<p>{{ p.abstract }}</p>
+<p class="muted">No summary yet. Run <code>lit summarize {{ p.id }}</code>.</p>
+{% endif %}
+<h3>Paper</h3>
+{% if has_pdf %}
+<iframe id="pdf" name="pdf" src="/pdf?id={{ p.id }}#page={{ page }}" title="{{ p.title }}"></iframe>
+{% else %}
+<form action="/add" method="post"><input type="hidden" name="ref" value="{{ p.id }}"><button>Add full paper</button></form>
+{% endif %}
+{% endblock %}

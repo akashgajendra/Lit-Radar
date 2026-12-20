@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Library <span class="muted">{{ total }} papers, best match to your profile first</span></h2>
+<form action="/add" method="post">
+  <input name="ref" placeholder="arXiv ID or link, e.g. 2306.15006" required>
+  <button>Add paper</button>
+</form>
+<table>
+  <tr><th>Match</th><th>Paper</th><th>Published</th></tr>
+  {% for p in papers %}
+  <tr>
+    <td>{{ "%.2f"|format(p.score or 0) }}</td>
+    <td><a href="/paper?id={{ p.id }}">{{ p.title }}</a>{% if p.takeaway %}<br>{{ p.takeaway }}{% endif %}
+      <br><span class="muted">{{ "full text" if p.has_text else "abstract only" }}</span></td>
+    <td class="muted" style="white-space:nowrap">{{ p.published_at.date() }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">No papers yet. Run <code>lit add 2306.15006</code>.</td></tr>
+  {% endfor %}
+</table>
+{% if total > papers|length %}<p class="muted">Showing the top {{ papers|length }}. Use search to find the rest.</p>{% endif %}
+<p class="muted">Spent on Claude so far: ${{ "%.2f"|format(spent) }}</p>
+{% endblock %}

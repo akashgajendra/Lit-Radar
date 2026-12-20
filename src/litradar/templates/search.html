@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Search · litradar{% endblock %}
+{% block body %}
+<form action="/search">
+  <input name="q" value="{{ q }}" placeholder="A topic or a question" required autofocus>
+  <button>Search (free)</button>
+  <button formaction="/ask" formmethod="post">Ask Claude (~$0.03)</button>
+</form>
+{% if a %}
+<div class="msg">
+  <div class="answer">{{ a.answer }}</div>
+  <div class="cites">
+    {% for c in a.citations %}
+    <div>{% if c.verified %}<span class="ok">✓</span>{% else %}<span class="no">✗ quote not found</span>{% endif %}
+      [{{ c.source }}] {% if c.paper_id %}<a href="/paper?id={{ c.paper_id }}{% if c.page %}&page={{ c.page }}{% endif %}">{{ c.paper_id }}{% if c.page %}, p.{{ c.page }}{% endif %}</a>{% endif %} “{{ c.quote }}”</div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% for h in hits or [] %}
+<div class="msg">
+  <a href="/paper?id={{ h.paper_id }}{% if h.page %}&page={{ h.page }}{% endif %}">{{ h.title }}</a>
+  <span class="muted">{{ "p.%d"|format(h.page) if h.page else "abstract" }} · match {{ "%.2f"|format(h.similarity) }}</span>
+  <p>{{ h.content.split("\n", 1)[1]|truncate(400) }}</p>
+</div>
+{% endfor %}
+{% if hits is not none and not hits %}<p class="muted">Nothing relevant in your papers.</p>{% endif %}
+{% endblock %}
