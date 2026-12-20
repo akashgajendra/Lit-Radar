@@ -45,7 +45,6 @@
   <h2>Answer</h2>
   <p class="muted" id="wait" role="status">Reading the {{ "best passage" if hits|length == 1 or read == 1 else "%d best passages"|format([hits|length, read]|min) }}. The answer starts in about a minute.</p>
   <div class="text" hidden></div>
-  <p class="muted small" id="from" style="margin-top:12px" hidden>Written by the local model from passages S1{% if [hits|length, read]|min > 1 %} to S{{ [hits|length, read]|min }}{% endif %} below. It can misread them, so check the source.</p>
 </section>
 <p class="muted small">{{ hits|length }} passage{{ "s" if hits|length != 1 }}, closest in meaning first</p>
 {% endif %}
@@ -104,7 +103,6 @@
       if (error) fail(error); else sessionStorage.setItem(key, text);
     } else show();
     linkSources(box);
-    document.getElementById("from").hidden = !text;
   })();
   {% endif %}
 </script>
